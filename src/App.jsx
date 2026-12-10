@@ -48,22 +48,30 @@ function beep(times) {
 // Registrar el service worker (necesario para notificaciones con vibración en Android)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
 
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))])
+
+// Devuelve un texto con el resultado, para diagnosticar en el celular
 async function systemNotify(title, body, pattern) {
-  if (!canNotify || Notification.permission !== 'granted') return false
+  if (!('Notification' in window)) return '❌ Este navegador no tiene notificaciones (¿lo abriste dentro de WhatsApp/Instagram? Ábrelo en Chrome)'
+  if (!('serviceWorker' in navigator)) return '❌ Este navegador no soporta service workers'
+  if (Notification.permission !== 'granted') return `❌ Permiso de notificaciones: ${Notification.permission === 'denied' ? 'bloqueado' : 'sin responder'}`
+  const opts = { body, tag: 'turnoya', renotify: true, vibrate: vibrateOn() ? pattern : [], data: { url: window.location.href } }
   try {
-    const reg = await navigator.serviceWorker.ready
-    await reg.showNotification(title, {
-      body, icon: '/favicon.svg', badge: '/favicon.svg', tag: 'turnoya', renotify: true,
-      requireInteraction: true, vibrate: vibrateOn() ? pattern : [], data: { url: window.location.href },
-    })
-    return true
-  } catch { return false }
+    let reg = await navigator.serviceWorker.getRegistration()
+    if (!reg) reg = await navigator.serviceWorker.register('/sw.js')
+    reg = await withTimeout(navigator.serviceWorker.ready, 4000, 'el service worker no se activó')
+    await reg.showNotification(title, opts)
+    return '✅ Notificación enviada'
+  } catch (e) {
+    try { new Notification(title, opts); return '✅ Notificación enviada (modo simple)' } catch { /* Android no permite este modo */ }
+    return `❌ ${e?.message || e}`
+  }
 }
 
 function alertUser(pattern, beeps, title, body) {
-  if (vibrateOn() && canVibrate) navigator.vibrate(pattern)
+  const vib = vibrateOn() && canVibrate ? navigator.vibrate(pattern) : false
   beep(beeps)
-  systemNotify(title, body, pattern)
+  return systemNotify(title, body, pattern).then((n) => `Vibración: ${vib ? '✅' : '❌ bloqueada por el navegador'} · Sonido: ${audioCtx?.state === 'running' ? '✅' : '❌'} · ${n}`)
 }
 
 // Activar avisos: se llama desde un toque del usuario (requisito de los navegadores)
@@ -337,6 +345,7 @@ function Customer({ code }) {
   const [vibrate, setVibrate] = useState(vibrateOn())
   const [perm, setPerm] = useState('Notification' in window ? Notification.permission : 'unsupported')
   const [armed, setArmed] = useState(false)
+  const [diag, setDiag] = useState('')
   function toggleVibrate() {
     const v = !vibrate
     setVibrate(v); store.set('turnoya:vibrate', v)
@@ -442,8 +451,14 @@ function Customer({ code }) {
               <span className="slider" />
               <span>📳 Vibrar cuando me toque</span>
             </label>
-            <button type="button" className="link" onClick={() => { unlockAudio(); alertUser([300, 150, 300], [0, 0.25], 'Así te avisaremos 🔔', 'Prueba de TurnoYa') }}>Probar</button>
+            <button type="button" className="link" onClick={async () => {
+              unlockAudio()
+              if ('Notification' in window && Notification.permission === 'default') setPerm(await Notification.requestPermission())
+              setDiag('Probando…')
+              setDiag(await alertUser([300, 150, 300], [0, 0.25], 'Así te avisaremos 🔔', 'Prueba de TurnoYa'))
+            }}>Probar</button>
           </div>
+          {diag && <p className="diag">{diag}</p>}
           {(!armed || perm === 'default') && (
             <button type="button" className="alt" onClick={activate}>🔔 Activar avisos (sonido, vibración y notificación)</button>
           )}
