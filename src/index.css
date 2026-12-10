@@ -100,6 +100,17 @@ footer { margin-top: 48px; color: var(--muted); font-size: 14px; text-align: cen
 .x { width: 28px; height: 28px; padding: 0; background: transparent; color: var(--muted); font-size: 14px; }
 .x:hover { background: #fde8e7; color: var(--danger); }
 
+.stats-card { margin-top: 18px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpis div { background: var(--bg); border-radius: 12px; padding: 14px; display: grid; gap: 2px; }
+.kpis b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.kpis small { color: var(--muted); }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 8px; }
+.bars div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.bars span { width: 100%; max-width: 36px; min-height: 3px; background: #b9dde2; border-radius: 6px 6px 2px 2px; transition: height .4s ease; }
+.bars .peak span { background: var(--sea); }
+.bars small { font-size: 11px; color: var(--muted); }
+
 /* TV */
 .tv { min-height: 100vh; display: grid; grid-template-columns: 1fr 380px; background: var(--ink); color: #fff; }
 .tv-main { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px; transition: background .3s; }
@@ -115,6 +126,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 14px; text-align: cen
 
 @media (max-width: 860px) {
   .steps, .cards, .admin { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: 1fr 1fr; }
   .tv { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -411,7 +411,55 @@ function Admin({ code }) {
           ))}
         </div>
       </div>
+      <Stats queue={queue} waiting={waiting} serving={serving} />
     </Shell>
+  )
+}
+
+/* ---------- Estadísticas del negocio ---------- */
+function Stats({ queue, waiting, serving }) {
+  const [rows, setRows] = useState([])
+  const trigger = `${waiting.length}-${serving?.id || ''}`
+  useEffect(() => {
+    const start = new Date(); start.setHours(0, 0, 0, 0)
+    supabase.from('tickets').select('status,created_at,called_at')
+      .eq('queue_id', queue.id).gte('created_at', start.toISOString()).limit(2000)
+      .then(({ data }) => setRows(data || []))
+  }, [queue.id, trigger])
+
+  const served = rows.filter((r) => r.called_at)
+  const waits = served.map((r) => (new Date(r.called_at) - new Date(r.created_at)) / 1000)
+  const avgWait = waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : 0
+  const left = rows.filter((r) => r.status === 'skipped').length
+  const byHour = Array.from({ length: 24 }, () => 0)
+  rows.forEach((r) => { byHour[new Date(r.created_at).getHours()]++ })
+  const first = byHour.findIndex((n) => n > 0)
+  const last = 23 - [...byHour].reverse().findIndex((n) => n > 0)
+  const hours = first === -1 ? [] : byHour.slice(Math.max(0, first - 1), Math.min(24, last + 2)).map((n, i) => ({ h: Math.max(0, first - 1) + i, n }))
+  const max = Math.max(1, ...byHour)
+  const peak = first === -1 ? null : byHour.indexOf(max)
+
+  return (
+    <div className="card stats-card">
+      <h3>📊 Hoy</h3>
+      <div className="kpis">
+        <div><b>{rows.length}</b><small>turnos tomados</small></div>
+        <div><b>{served.length}</b><small>atendidos</small></div>
+        <div><b>{waits.length ? fmtMin(avgWait) : '—'}</b><small>espera promedio</small></div>
+        <div><b>{peak === null ? '—' : `${peak}:00`}</b><small>hora pico</small></div>
+      </div>
+      {hours.length > 0 && (
+        <div className="bars" role="img" aria-label="Turnos tomados por hora">
+          {hours.map(({ h, n }) => (
+            <div key={h} className={h === peak ? 'peak' : ''} title={`${h}:00 · ${n} turnos`}>
+              <span style={{ height: `${(n / max) * 100}%` }} />
+              <small>{h}h</small>
+            </div>
+          ))}
+        </div>
+      )}
+      {left > 0 && <p className="muted small">{left} {left === 1 ? 'persona salió' : 'personas salieron'} de la fila</p>}
+    </div>
   )
 }
 
