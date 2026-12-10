@@ -340,3 +340,8 @@ button.logout:hover { background: rgba(248, 113, 113, .12); transform: none; box
 .qcard-stats small { color: var(--muted); font-size: 12px; }
 .qcard .row .btn { flex: 1; }
 @media (max-width: 560px) { .nav-link { display: none; } }
+
+/* El menú del usuario siempre por encima del contenido */
+.top { position: relative; z-index: 100; }
+.menu { z-index: 101; min-width: 260px; }
+.menu p { word-break: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
