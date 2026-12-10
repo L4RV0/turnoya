@@ -143,6 +143,42 @@ function AuthForm() {
   )
 }
 
+/* Maqueta animada del celular en la portada */
+function PhoneDemo() {
+  const [ahead, setAhead] = useState(4)
+  useEffect(() => {
+    const id = setInterval(() => setAhead((a) => (a <= -1 ? 4 : a - 1)), 2200)
+    return () => clearInterval(id)
+  }, [])
+  const turn = ahead <= 0
+  return (
+    <div className="phone" aria-hidden="true">
+      <div className="phone-notch" />
+      <div className={`phone-screen ${turn ? 'turn' : ahead <= 2 ? 'soon' : ''}`}>
+        <p className="phone-place">Cevichería El Puerto</p>
+        {turn ? (
+          <>
+            <p className="phone-label">¡Es tu turno!</p>
+            <div className="phone-num">007</div>
+            <p className="phone-sub">Acércate al mostrador 🙌</p>
+          </>
+        ) : (
+          <>
+            {ahead <= 2 && <p className="phone-banner">⏰ ¡Te {ahead === 1 ? 'falta 1' : 'faltan 2'}!</p>}
+            <p className="phone-label">Tu número</p>
+            <div className="phone-num">007</div>
+            <div className="phone-stats">
+              <div><b>{ahead}</b><small>delante</small></div>
+              <div><b>~{ahead * 2} min</b><small>espera</small></div>
+            </div>
+            <div className="progress"><span style={{ width: `${100 - ahead * 20}%` }} /></div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /* ---------- Inicio ---------- */
 function Home() {
   const session = useSession()
@@ -171,12 +207,18 @@ function Home() {
     <main className="home">
       <header className="top"><Logo /></header>
       <section className="hero">
-        <p className="eyebrow">Fila virtual con QR · en tiempo real</p>
-        <h1>Haz fila <span className="hl">sin hacer fila.</span></h1>
-        <p className="lead">
-          Escanea el QR, toma tu turno desde el celular y mira en vivo cuántas personas tienes delante.
-          Te avisamos cuando te toca. Sin apps, sin registro, sin estar de pie.
-        </p>
+        <div className="hero-grid">
+          <div>
+            <p className="eyebrow">Fila virtual con QR · en tiempo real</p>
+            <h1>Haz fila <span className="hl">sin hacer fila.</span></h1>
+            <p className="lead">
+              Escanea el QR, toma tu turno desde el celular y mira en vivo cuántas personas tienes delante.
+              Te avisamos cuando te toca. Sin apps, sin registro, sin estar de pie.
+            </p>
+            <a className="btn cta" href="#empezar">Crear mi fila gratis →</a>
+          </div>
+          <PhoneDemo />
+        </div>
         <div className="steps">
           <div><span>1</span><b>El negocio crea su fila</b><small>Clínica, banco, cevichería, Registro Civil…</small></div>
           <div><span>2</span><b>Escaneas el QR</b><small>Tomas tu número en 2 segundos</small></div>
@@ -184,7 +226,7 @@ function Home() {
         </div>
       </section>
 
-      <section className="cards">
+      <section className="cards" id="empezar">
         {session === undefined ? <div className="card" /> : !session ? <AuthForm /> : (
           <form className="card" onSubmit={create}>
             <h2>🏪 Tu negocio</h2>
