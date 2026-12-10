@@ -105,6 +105,14 @@ footer { margin-top: 48px; color: var(--muted); font-size: 14px; text-align: cen
 .your-turn { background: var(--ok); color: #fff; border-color: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
 .your-turn .eyebrow, .your-turn .mine-num { color: #fff; }
 .your-turn .eyebrow { font-size: 22px; }
+.vibe-row { display: flex; align-items: center; justify-content: space-between; width: 100%; background: var(--bg); border-radius: 12px; padding: 10px 14px; }
+.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.slider { width: 44px; height: 26px; border-radius: 99px; background: #c5d3de; position: relative; transition: background .2s; flex: none; }
+.slider::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.switch input:checked + .slider { background: var(--sea); }
+.switch input:checked + .slider::after { transform: translateX(18px); }
+.switch input:focus-visible + .slider { outline: 3px solid rgba(10,124,140,.35); outline-offset: 2px; }
 .almost { border-color: var(--sun); box-shadow: 0 0 0 4px rgba(255,176,32,.25); }
 .almost-banner { background: var(--sun); color: var(--ink); font-weight: 750; padding: 10px 14px; border-radius: 10px; width: 100%; animation: nudge 1.4s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: scale(1.03); } }

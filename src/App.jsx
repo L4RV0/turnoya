@@ -17,8 +17,11 @@ const fmtMin = (s) => {
 const pad = (n) => String(n).padStart(3, '0')
 
 /* Vibración + pitido + notificación del sistema */
+const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
+const vibrateOn = () => store.get('turnoya:vibrate') !== false
+
 function alertUser(pattern, beeps, title, body) {
-  navigator.vibrate?.(pattern)
+  if (vibrateOn()) navigator.vibrate?.(pattern)
   try {
     const ctx = new AudioContext()
     beeps.forEach((t) => {
@@ -282,6 +285,19 @@ function Customer({ code }) {
 
   const ahead = ticket ? waiting.filter((t) => t.number < ticket.number).length : waiting.length
   const almostNotified = useRef(false)
+  const [vibrate, setVibrate] = useState(vibrateOn())
+  function toggleVibrate() {
+    const v = !vibrate
+    setVibrate(v); store.set('turnoya:vibrate', v)
+    if (v) navigator.vibrate?.(200)
+  }
+
+  // Mientras sea su turno, el celular sigue vibrando cada 3 s hasta que pulse «Listo»
+  useEffect(() => {
+    if (status !== 'serving' || !vibrate || !canVibrate) return
+    const id = setInterval(() => navigator.vibrate([400, 200, 400]), 3000)
+    return () => { clearInterval(id); navigator.vibrate(0) }
+  }, [status, vibrate])
 
   useEffect(() => {
     if (status === 'serving' && !notified.current) {
@@ -362,7 +378,19 @@ function Customer({ code }) {
             <div><b>{queue.current_number ? pad(queue.current_number) : '—'}</b><small>atendiendo</small></div>
           </div>
           <div className="progress"><span style={{ width: `${Math.max(6, 100 - ahead * 12)}%` }} /></div>
-          <p className="muted small">Deja esta pantalla abierta: vibrará y sonará cuando te toque.</p>
+          <div className="vibe-row">
+            <label className="switch">
+              <input type="checkbox" checked={vibrate} onChange={toggleVibrate} />
+              <span className="slider" />
+              <span>📳 Vibrar cuando me toque</span>
+            </label>
+            {canVibrate && <button type="button" className="link" onClick={() => navigator.vibrate([300, 150, 300])}>Probar</button>}
+          </div>
+          <p className="muted small">
+            {canVibrate
+              ? 'Deja esta pantalla abierta: vibrará y sonará cuando te falten 2 y cuando sea tu turno.'
+              : 'Tu navegador no permite vibrar (iPhone): te avisaremos con sonido y notificación. Deja esta pantalla abierta.'}
+          </p>
           <button className="ghost" onClick={leave}>Salir de la fila</button>
         </div>
       )}
