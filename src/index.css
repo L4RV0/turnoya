@@ -87,6 +87,9 @@ footer { margin-top: 48px; color: var(--muted); font-size: 14px; text-align: cen
 .your-turn { background: var(--ok); color: #fff; border-color: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
 .your-turn .eyebrow, .your-turn .mine-num { color: #fff; }
 .your-turn .eyebrow { font-size: 22px; }
+.almost { border-color: var(--sun); box-shadow: 0 0 0 4px rgba(255,176,32,.25); }
+.almost-banner { background: var(--sun); color: var(--ink); font-weight: 750; padding: 10px 14px; border-radius: 10px; width: 100%; animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: scale(1.03); } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 14px rgba(18,161,80,.25); } }
 
 .admin { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 18px; align-items: start; }

@@ -16,6 +16,25 @@ const fmtMin = (s) => {
 }
 const pad = (n) => String(n).padStart(3, '0')
 
+/* Vibración + pitido + notificación del sistema */
+function alertUser(pattern, beeps, title, body) {
+  navigator.vibrate?.(pattern)
+  try {
+    const ctx = new AudioContext()
+    beeps.forEach((t) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain()
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination)
+      g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2)
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2)
+    })
+  } catch { /* sin audio */ }
+  try {
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+      new Notification(title, { body, icon: '/favicon.svg' })
+    }
+  } catch { /* sin notificaciones */ }
+}
+
 function useRoute() {
   const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
@@ -219,21 +238,31 @@ function Customer({ code }) {
       .then(({ data }) => setStatus(data?.status || 'done'))
   }, [ticket, queue, waiting, serving])
 
+  const ahead = ticket ? waiting.filter((t) => t.number < ticket.number).length : waiting.length
+  const almostNotified = useRef(false)
+
   useEffect(() => {
     if (status === 'serving' && !notified.current) {
       notified.current = true
-      navigator.vibrate?.([300, 150, 300, 150, 600])
-      try {
-        const ctx = new AudioContext()
-        ;[0, 0.25, 0.5].forEach((t) => {
-          const o = ctx.createOscillator(); const g = ctx.createGain()
-          o.frequency.value = 880; o.connect(g); g.connect(ctx.destination)
-          g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2)
-          o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2)
-        })
-      } catch { /* sin audio */ }
+      alertUser([300, 150, 300, 150, 600], [0, 0.25, 0.5], '¡Es tu turno! 🙌', `Acércate al mostrador · ${queue?.name || ''}`)
     }
-  }, [status])
+  }, [status, queue])
+
+  // Aviso previo: faltan 2 o menos
+  useEffect(() => {
+    if (status === 'waiting' && ticket && ahead <= 2 && ahead > 0 && !almostNotified.current) {
+      almostNotified.current = true
+      alertUser([200, 100, 200], [0, 0.2], `¡Te faltan ${ahead}! ⏰`, 'Ve acercándote, ya casi es tu turno.')
+    }
+  }, [status, ticket, ahead])
+
+  // Título de la pestaña con tu posición
+  useEffect(() => {
+    const prev = document.title
+    if (ticket && status === 'waiting') document.title = `(${ahead}) Turno ${pad(ticket.number)} · TurnoYa`
+    if (status === 'serving') document.title = '🔔 ¡ES TU TURNO! · TurnoYa'
+    return () => { document.title = prev }
+  }, [ticket, status, ahead])
 
   async function take(e) {
     e.preventDefault()
@@ -241,7 +270,9 @@ function Customer({ code }) {
     const { data, error } = await supabase.rpc('take_ticket', { p_code: code, p_name: name })
     setBusy(false)
     if (error) return alert(error.message)
-    store.set(key, data); setTicket(data); setStatus('waiting'); notified.current = false
+    store.set(key, data); setTicket(data); setStatus('waiting')
+    notified.current = false; almostNotified.current = false
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission()
   }
   async function leave() {
     if (!confirm('¿Seguro que quieres salir de la fila?')) return
@@ -253,7 +284,6 @@ function Customer({ code }) {
   if (error) return <Shell><div className="card center"><h2>😕 {error}</h2><a className="btn" href="#/">Volver</a></div></Shell>
   if (!queue) return <Shell><p className="muted center">Cargando fila…</p></Shell>
 
-  const ahead = ticket ? waiting.filter((t) => t.number < ticket.number).length : waiting.length
   const eta = ahead * queue.avg_seconds
 
   return (
@@ -280,7 +310,8 @@ function Customer({ code }) {
           <button onClick={again}>Tomar otro turno</button>
         </div>
       ) : (
-        <div className="card center">
+        <div className={`card center ${ahead > 0 && ahead <= 2 ? 'almost' : ''}`}>
+          {ahead > 0 && ahead <= 2 && <p className="almost-banner">⏰ ¡Te {ahead === 1 ? 'falta 1' : 'faltan 2'}! Ve acercándote</p>}
           <p className="muted">Tu número</p>
           <div className="mine-num">{pad(ticket.number)}</div>
           <div className="stats">
