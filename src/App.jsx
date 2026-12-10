@@ -82,13 +82,61 @@ function Logo({ small }) {
   )
 }
 
+/* Sesión de Supabase Auth */
+function useSession() {
+  const [session, setSession] = useState(undefined)
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+  return session
+}
+
+function AuthForm() {
+  const [mode, setMode] = useState('signup')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    const fn = mode === 'signup' ? supabase.auth.signUp : supabase.auth.signInWithPassword
+    const { error } = await fn.call(supabase.auth, { email, password })
+    setBusy(false)
+    if (error) setErr(error.message === 'Invalid login credentials' ? 'Correo o contraseña incorrectos' : error.message)
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h2>🏪 Tengo un negocio</h2>
+      <p>{mode === 'signup' ? 'Crea tu cuenta gratis y administra tus filas desde cualquier dispositivo.' : 'Entra para administrar tus filas.'}</p>
+      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="correo@tunegocio.com" autoComplete="email" required />
+      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Contraseña (mín. 6)" minLength={6} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required />
+      <button disabled={busy}>{busy ? 'Un momento…' : mode === 'signup' ? 'Crear cuenta' : 'Entrar'}</button>
+      {err && <p className="err">{err}</p>}
+      <button type="button" className="link" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setErr('') }}>
+        {mode === 'signup' ? '¿Ya tienes cuenta? Entra' : '¿Nuevo? Crea tu cuenta'}
+      </button>
+    </form>
+  )
+}
+
 /* ---------- Inicio ---------- */
 function Home() {
+  const session = useSession()
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const mine = store.get('turnoya:mine') || []
+  const [mine, setMine] = useState([])
+
+  useEffect(() => {
+    if (!session) { setMine([]); return }
+    supabase.rpc('my_queues').then(({ data }) => setMine(data || []))
+  }, [session])
 
   async function create(e) {
     e.preventDefault()
@@ -97,7 +145,6 @@ function Home() {
     setBusy(false)
     if (error) return setErr(error.message)
     store.set(`turnoya:admin:${data.code}`, data.admin_key)
-    store.set('turnoya:mine', [{ code: data.code, name }, ...mine].slice(0, 10))
     go(`/admin/${data.code}`)
   }
 
@@ -119,13 +166,16 @@ function Home() {
       </section>
 
       <section className="cards">
-        <form className="card" onSubmit={create}>
-          <h2>🏪 Tengo un negocio</h2>
-          <p>Crea tu fila y obtén un QR para tus clientes.</p>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Cevichería El Puerto" maxLength={60} required />
-          <button disabled={busy}>{busy ? 'Creando…' : 'Crear mi fila'}</button>
-          {err && <p className="err">{err}</p>}
-        </form>
+        {session === undefined ? <div className="card" /> : !session ? <AuthForm /> : (
+          <form className="card" onSubmit={create}>
+            <h2>🏪 Tu negocio</h2>
+            <p className="muted small">Sesión: {session.user.email} · <button type="button" className="link inline" onClick={() => supabase.auth.signOut()}>Salir</button></p>
+            <p>Crea una fila y obtén un QR para tus clientes.</p>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Cevichería El Puerto" maxLength={60} required />
+            <button disabled={busy}>{busy ? 'Creando…' : 'Crear mi fila'}</button>
+            {err && <p className="err">{err}</p>}
+          </form>
+        )}
         <form className="card" onSubmit={(e) => { e.preventDefault(); code.trim() && go(`/q/${code.trim().toUpperCase()}`) }}>
           <h2>🙋 Quiero un turno</h2>
           <p>Escanea el QR del local o escribe su código.</p>
@@ -137,7 +187,12 @@ function Home() {
       {mine.length > 0 && (
         <section className="mine">
           <h3>Mis filas</h3>
-          {mine.map((q) => <a key={q.code} href={`#/admin/${q.code}`}>{q.name} <code>{q.code}</code></a>)}
+          {mine.map((q) => (
+            <a key={q.code} href={`#/admin/${q.code}`} className="mine-card">
+              <b>{q.name}</b> <code>{q.code}</code>
+              <small>{q.waiting} en espera · {q.served} atendidos</small>
+            </a>
+          ))}
         </section>
       )}
       <footer>Hecho en Manta 🇪🇨 con Supabase · Builder Day 2026</footer>
@@ -246,10 +301,18 @@ function Customer({ code }) {
 function Admin({ code }) {
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
   const urlKey = params.get('k')
-  const [key] = useState(() => {
+  const session = useSession()
+  const [key, setKey] = useState(() => {
     if (urlKey) store.set(`turnoya:admin:${code}`, urlKey)
     return urlKey || store.get(`turnoya:admin:${code}`)
   })
+  // Si el dueño inició sesión en otro dispositivo, recuperamos su clave
+  useEffect(() => {
+    if (key || !session) return
+    supabase.rpc('get_admin_key', { p_code: code }).then(({ data }) => {
+      if (data) { store.set(`turnoya:admin:${code}`, data); setKey(data) }
+    })
+  }, [key, session, code])
   const { queue, waiting, serving, error } = useQueue(code)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -270,7 +333,17 @@ function Admin({ code }) {
 
   if (error) return <Shell><div className="card center"><h2>😕 {error}</h2></div></Shell>
   if (!queue) return <Shell><p className="muted center">Cargando…</p></Shell>
-  if (!key) return <Shell><div className="card center"><h2>🔒 Solo el dueño de la fila puede administrarla</h2><a className="btn" href={`#/q/${code}`}>Tomar un turno</a></div></Shell>
+  if (!key && session === undefined) return <Shell><p className="muted center">Cargando…</p></Shell>
+  if (!key) return (
+    <Shell>
+      <div className="card center">
+        <h2>🔒 Solo el dueño de la fila puede administrarla</h2>
+        <p className="muted">{session ? 'Esta fila no pertenece a tu cuenta.' : '¿Es tuya? Inicia sesión desde el inicio.'}</p>
+        <a className="btn" href={`#/q/${code}`}>Tomar un turno</a>
+        {!session && <a className="btn alt" href="#/">Iniciar sesión</a>}
+      </div>
+    </Shell>
+  )
 
   return (
     <Shell wide>
