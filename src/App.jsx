@@ -155,7 +155,7 @@ function PhoneDemo() {
   }, [])
   const turn = ahead <= 0
   return (
-    <div className="phone" aria-hidden="true">
+    <div className="phone-wrap" aria-hidden="true"><div className="phone">
       <div className="phone-notch" />
       <div className={`phone-screen ${turn ? 'turn' : ahead <= 2 ? 'soon' : ''}`}>
         <p className="phone-place">Cevichería El Puerto</p>
@@ -171,14 +171,14 @@ function PhoneDemo() {
             <p className="phone-label">Tu número</p>
             <div className="phone-num">007</div>
             <div className="phone-stats">
-              <div><b>{ahead}</b><small>delante</small></div>
+              <div><b className="pop" key={ahead}>{ahead}</b><small>delante</small></div>
               <div><b>~{ahead * 2} min</b><small>espera</small></div>
             </div>
             <div className="progress"><span style={{ width: `${100 - ahead * 20}%` }} /></div>
           </>
         )}
       </div>
-    </div>
+    </div></div>
   )
 }
 
@@ -211,25 +211,25 @@ function Home() {
       <header className="top"><Logo /></header>
       <section className="hero">
         <div className="hero-grid">
-          <div>
+          <div className="hero-copy">
             <p className="eyebrow">Fila virtual con QR · en tiempo real</p>
             <h1>Haz fila <span className="hl">sin hacer fila.</span></h1>
             <p className="lead">
               Escanea el QR, toma tu turno desde el celular y mira en vivo cuántas personas tienes delante.
               Te avisamos cuando te toca. Sin apps, sin registro, sin estar de pie.
             </p>
-            <a className="btn cta" href="#empezar">Crear mi fila gratis →</a>
+            <a className="btn cta" href="#empezar" onClick={(e) => { e.preventDefault(); document.getElementById('empezar')?.scrollIntoView({ behavior: 'smooth' }) }}>Crear mi fila gratis <span className="arrow">→</span></a>
           </div>
           <PhoneDemo />
         </div>
-        <div className="steps">
+        <div className="steps" data-reveal>
           <div><span>1</span><b>El negocio crea su fila</b><small>Clínica, banco, cevichería, Registro Civil…</small></div>
           <div><span>2</span><b>Escaneas el QR</b><small>Tomas tu número en 2 segundos</small></div>
           <div><span>3</span><b>Te avisa cuando te toca</b><small>Posición y tiempo estimado en vivo</small></div>
         </div>
       </section>
 
-      <section className="cards" id="empezar">
+      <section className="cards" id="empezar" data-reveal>
         {session === undefined ? <div className="card" /> : !session ? <AuthForm /> : (
           <form className="card" onSubmit={create}>
             <h2>🏪 Tu negocio</h2>
@@ -249,7 +249,7 @@ function Home() {
       </section>
 
       {mine.length > 0 && (
-        <section className="mine">
+        <section className="mine" data-reveal>
           <h3>Mis filas</h3>
           {mine.map((q) => (
             <a key={q.code} href={`#/admin/${q.code}`} className="mine-card">
@@ -350,7 +350,7 @@ function Customer({ code }) {
       {!ticket ? (
         <form className="card center" onSubmit={take}>
           <p className="muted">Ahora atendiendo</p>
-          <div className="now">{queue.current_number ? pad(queue.current_number) : '—'}</div>
+          <div className="now pop" key={queue.current_number}>{queue.current_number ? pad(queue.current_number) : '—'}</div>
           <p><b>{waiting.length}</b> {waiting.length === 1 ? 'persona' : 'personas'} en espera · {fmtMin(waiting.length * queue.avg_seconds)}</p>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tu nombre (opcional)" maxLength={40} />
           <button disabled={busy} className="big">{busy ? 'Tomando turno…' : '🎟️ Tomar mi turno'}</button>
@@ -358,7 +358,7 @@ function Customer({ code }) {
       ) : status === 'serving' ? (
         <div className="card center your-turn">
           <p className="eyebrow">¡Es tu turno!</p>
-          <div className="mine-num">{pad(ticket.number)}</div>
+          <div className="mine-num pop">{pad(ticket.number)}</div>
           <p>Acércate al mostrador 🙌</p>
           <button className="alt" onClick={again}>Listo</button>
         </div>
@@ -371,7 +371,7 @@ function Customer({ code }) {
         <div className={`card center ${ahead > 0 && ahead <= 2 ? 'almost' : ''}`}>
           {ahead > 0 && ahead <= 2 && <p className="almost-banner">⏰ ¡Te {ahead === 1 ? 'falta 1' : 'faltan 2'}! Ve acercándote</p>}
           <p className="muted">Tu número</p>
-          <div className="mine-num">{pad(ticket.number)}</div>
+          <div className="mine-num pop">{pad(ticket.number)}</div>
           <div className="stats">
             <div><b>{ahead}</b><small>{ahead === 1 ? 'persona delante' : 'personas delante'}</small></div>
             <div><b>{ahead === 0 ? '¡Ya casi!' : fmtMin(eta)}</b><small>espera estimada</small></div>
@@ -452,7 +452,7 @@ function Admin({ code }) {
       <div className="admin">
         <div className="card center">
           <p className="muted">Atendiendo ahora</p>
-          <div className="now">{serving ? pad(serving.number) : '—'}</div>
+          <div className="now pop" key={serving?.number ?? 0}>{serving ? pad(serving.number) : '—'}</div>
           {serving?.name && <p className="who">{serving.name}</p>}
           <button className="big" onClick={next} disabled={busy || waiting.length === 0}>
             {waiting.length === 0 ? 'Nadie en espera' : busy ? 'Llamando…' : `Llamar siguiente → ${pad(waiting[0].number)}`}
@@ -552,7 +552,7 @@ function TV({ code }) {
       <div className="tv-main">
         <p className="tv-name">{queue.name}</p>
         <p className="muted">Turno</p>
-        <div className="tv-num">{serving ? pad(serving.number) : '—'}</div>
+        <div className="tv-num pop" key={serving?.number ?? 0}>{serving ? pad(serving.number) : '—'}</div>
         {serving?.name && <p className="tv-who">{serving.name}</p>}
         <div className="tv-next">
           <span>Siguientes:</span>
@@ -580,8 +580,35 @@ function Shell({ children, wide }) {
   )
 }
 
+/* Aparición al hacer scroll + onda al tocar botones */
+function useMotion(view) {
+  useEffect(() => {
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) }
+    }), { threshold: 0.12 })
+    const t = setTimeout(() => document.querySelectorAll('[data-reveal]:not(.in)').forEach((el) => io.observe(el)), 50)
+    return () => { clearTimeout(t); io.disconnect() }
+  }, [view])
+  useEffect(() => {
+    const onDown = (e) => {
+      const b = e.target.closest('button, .btn')
+      if (!b || b.disabled) return
+      const r = b.getBoundingClientRect()
+      const s = document.createElement('span')
+      s.className = 'ripple'
+      const d = Math.max(r.width, r.height)
+      s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`
+      b.appendChild(s)
+      setTimeout(() => s.remove(), 600)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [])
+}
+
 export default function App() {
   const { view, code } = useRoute()
+  useMotion(view + code)
   if (view === 'q' && code) return <Customer key={code} code={code} />
   if (view === 'admin' && code) return <Admin key={code} code={code} />
   if (view === 'tv' && code) return <TV key={code} code={code} />

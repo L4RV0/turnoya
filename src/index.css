@@ -199,3 +199,105 @@ footer { margin-top: 56px; color: var(--muted); font-size: 14px; text-align: cen
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ================= Animaciones ================= */
+
+/* Fondo vivo: manchas de luz que se mueven */
+body::before, body::after {
+  content: ''; position: fixed; z-index: -1; border-radius: 50%; filter: blur(80px); pointer-events: none;
+}
+body::before { width: 520px; height: 520px; top: -160px; right: -120px; background: rgba(45, 212, 191, .18); animation: drift1 18s ease-in-out infinite alternate; }
+body::after { width: 420px; height: 420px; bottom: -160px; left: -140px; background: rgba(255, 197, 61, .09); animation: drift2 22s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform: translate(-180px, 160px) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(200px, -140px) scale(1.2); } }
+
+/* Entrada de la portada, escalonada */
+.top { animation: fadeDown .6s ease both; }
+.hero-copy > * { animation: fadeUp .7s cubic-bezier(.2, .8, .2, 1) both; }
+.hero-copy > :nth-child(1) { animation-delay: .05s; }
+.hero-copy > :nth-child(2) { animation-delay: .15s; }
+.hero-copy > :nth-child(3) { animation-delay: .25s; }
+.hero-copy > :nth-child(4) { animation-delay: .38s; }
+.phone-wrap { justify-self: center; animation: phoneIn .9s cubic-bezier(.2, .8, .2, 1) .2s both; }
+.phone { animation: float 5s ease-in-out 1.1s infinite; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes fadeDown { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+@keyframes phoneIn { from { opacity: 0; transform: translateY(60px) rotate(-6deg) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes float { 0%, 100% { transform: rotate(3deg) translateY(0); } 50% { transform: rotate(1deg) translateY(-14px); } }
+
+/* Aparición al hacer scroll (hijos escalonados) */
+[data-reveal] > * { opacity: 0; transform: translateY(28px); transition: opacity .6s ease, transform .6s cubic-bezier(.2, .8, .2, 1); }
+[data-reveal].in > * { opacity: 1; transform: none; }
+[data-reveal].in > :nth-child(2) { transition-delay: .1s; }
+[data-reveal].in > :nth-child(3) { transition-delay: .2s; }
+[data-reveal].in > :nth-child(4) { transition-delay: .3s; }
+[data-reveal].in > :nth-child(5) { transition-delay: .4s; }
+
+/* Tarjetas de la vista de fila y del panel */
+.shell .card, .admin .card, .stats-card, .queue-name { animation: fadeUp .6s cubic-bezier(.2, .8, .2, 1) both; }
+.admin .card:nth-child(2) { animation-delay: .08s; }
+.admin .card:nth-child(3) { animation-delay: .16s; }
+.stats-card { animation-delay: .24s; }
+
+/* Hover en tarjetas y pasos */
+.steps div, .cards .card { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease, opacity .6s ease; }
+.steps div:hover, .cards .card:hover { transform: translateY(-4px); border-color: rgba(45, 212, 191, .4); box-shadow: 0 24px 50px -28px rgba(45, 212, 191, .45); }
+.steps div:hover span { animation: wiggle .5s ease; }
+@keyframes wiggle { 25% { transform: rotate(-10deg) scale(1.1); } 75% { transform: rotate(10deg) scale(1.1); } }
+
+/* Botones: brillo que cruza, elevación y onda al tocar */
+button, .btn { position: relative; overflow: hidden; isolation: isolate; }
+button:not(.link):not(.x):hover, .btn:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -12px rgba(45, 212, 191, .8); }
+button.alt:hover, .btn.alt:hover, button.ghost:hover { box-shadow: 0 12px 28px -14px rgba(0, 0, 0, .8); }
+button:not(.link):not(.x)::before, .btn::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .45) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .7s ease;
+}
+button:not(.link):not(.x):hover::before, .btn:hover::before { transform: translateX(120%); }
+button:active:not(:disabled), .btn:active { transform: translateY(0) scale(.97); }
+.ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .45); transform: scale(0); animation: ripple .6s ease-out; pointer-events: none; z-index: 0; }
+@keyframes ripple { to { transform: scale(2.6); opacity: 0; } }
+
+/* CTA principal: respira y la flecha se mueve */
+.btn.cta { animation: fadeUp .7s cubic-bezier(.2, .8, .2, 1) .38s both, breathe 2.8s ease-in-out 1.4s infinite; }
+@keyframes breathe { 50% { box-shadow: 0 0 0 10px rgba(45, 212, 191, 0), 0 14px 40px -10px rgba(45, 212, 191, .9); } }
+.arrow { display: inline-block; transition: transform .25s ease; }
+.btn.cta:hover .arrow { transform: translateX(6px); }
+button.big:not(:disabled) { animation: glow 2.4s ease-in-out infinite; }
+@keyframes glow { 50% { box-shadow: 0 10px 40px -8px rgba(45, 212, 191, .95); } }
+
+/* Números que saltan al cambiar */
+.pop { display: inline-block; animation: pop .55s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes pop { 0% { transform: scale(.6) translateY(10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.now.pop, .mine-num.pop, .tv-num.pop { display: block; }
+
+/* Lista de espera: cada persona entra deslizándose */
+.list .item { animation: slideIn .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+
+/* Barra de progreso con brillo que corre */
+.progress span { position: relative; overflow: hidden; }
+.progress span::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); animation: shimmer 1.8s linear infinite; }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* QR que respira */
+.qr { animation: qrPulse 3s ease-in-out infinite; }
+@keyframes qrPulse { 50% { box-shadow: 0 0 0 1px var(--line), 0 0 40px -6px rgba(45, 212, 191, .55); } }
+
+/* ¡Es tu turno! con confeti */
+.your-turn { position: relative; overflow: hidden; }
+.your-turn::before, .your-turn::after {
+  content: '🎉 ✨ 🎊 ⭐ 🎉 ✨ 🎊'; position: absolute; left: 0; right: 0; top: -30px; font-size: 22px; letter-spacing: 18px;
+  animation: confetti 2.2s linear infinite; pointer-events: none; opacity: .9;
+}
+.your-turn::after { animation-delay: 1.1s; left: 30px; }
+@keyframes confetti { to { transform: translateY(520px) rotate(12deg); opacity: 0; } }
+
+/* Pantalla TV: el número entra con fuerza */
+.tv-num.pop { animation: tvPop .8s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes tvPop { 0% { transform: scale(.4); opacity: 0; filter: blur(8px); } 100% { transform: none; opacity: 1; filter: none; } }
+
+@media (max-width: 880px) {
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+}
