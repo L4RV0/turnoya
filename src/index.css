@@ -301,3 +301,9 @@ button.big:not(:disabled) { animation: glow 2.4s ease-in-out infinite; }
 @media (max-width: 880px) {
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 }
+
+/* Estado de los avisos */
+.alert-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.alert-chips span { font-size: 12px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.alert-chips .on { color: var(--sea); border-color: rgba(45, 212, 191, .4); background: rgba(45, 212, 191, .08); }
+.alert-chips .off { text-decoration: line-through; opacity: .6; }

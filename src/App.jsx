@@ -17,25 +17,74 @@ const fmtMin = (s) => {
 const pad = (n) => String(n).padStart(3, '0')
 
 /* Vibración + pitido + notificación del sistema */
-const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const canVibrate = !isIOS && 'vibrate' in navigator
+const canNotify = 'Notification' in window && 'serviceWorker' in navigator
 const vibrateOn = () => store.get('turnoya:vibrate') !== false
 
-function alertUser(pattern, beeps, title, body) {
-  if (vibrateOn()) navigator.vibrate?.(pattern)
+// El audio en celulares solo funciona si se "desbloquea" con un toque del usuario
+let audioCtx = null
+function unlockAudio() {
   try {
-    const ctx = new AudioContext()
-    beeps.forEach((t) => {
-      const o = ctx.createOscillator(); const g = ctx.createGain()
-      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination)
-      g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2)
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2)
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain()
+    g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.05)
+  } catch { /* sin audio */ }
+}
+function beep(times) {
+  if (!audioCtx) return
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+    times.forEach((t) => {
+      const o = audioCtx.createOscillator(); const g = audioCtx.createGain()
+      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination)
+      g.gain.setValueAtTime(0.35, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.22)
+      o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.22)
     })
   } catch { /* sin audio */ }
+}
+
+// Registrar el service worker (necesario para notificaciones con vibración en Android)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+
+async function systemNotify(title, body, pattern) {
+  if (!canNotify || Notification.permission !== 'granted') return false
   try {
-    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      new Notification(title, { body, icon: '/favicon.svg' })
-    }
-  } catch { /* sin notificaciones */ }
+    const reg = await navigator.serviceWorker.ready
+    await reg.showNotification(title, {
+      body, icon: '/favicon.svg', badge: '/favicon.svg', tag: 'turnoya', renotify: true,
+      requireInteraction: true, vibrate: vibrateOn() ? pattern : [], data: { url: window.location.href },
+    })
+    return true
+  } catch { return false }
+}
+
+function alertUser(pattern, beeps, title, body) {
+  if (vibrateOn() && canVibrate) navigator.vibrate(pattern)
+  beep(beeps)
+  systemNotify(title, body, pattern)
+}
+
+// Activar avisos: se llama desde un toque del usuario (requisito de los navegadores)
+async function enableAlerts() {
+  unlockAudio()
+  if (canVibrate) navigator.vibrate([200, 100, 200])
+  let perm = 'Notification' in window ? Notification.permission : 'unsupported'
+  if (perm === 'default') perm = await Notification.requestPermission()
+  return perm
+}
+
+// Mantener la pantalla encendida mientras esperas
+function useWakeLock(active) {
+  useEffect(() => {
+    if (!active || !('wakeLock' in navigator)) return
+    let lock = null
+    const req = async () => { try { if (document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen') } catch { /* no disponible */ } }
+    req()
+    document.addEventListener('visibilitychange', req)
+    return () => { document.removeEventListener('visibilitychange', req); lock?.release?.() }
+  }, [active])
 }
 
 function useRoute() {
@@ -286,11 +335,17 @@ function Customer({ code }) {
   const ahead = ticket ? waiting.filter((t) => t.number < ticket.number).length : waiting.length
   const almostNotified = useRef(false)
   const [vibrate, setVibrate] = useState(vibrateOn())
+  const [perm, setPerm] = useState('Notification' in window ? Notification.permission : 'unsupported')
+  const [armed, setArmed] = useState(false)
   function toggleVibrate() {
     const v = !vibrate
     setVibrate(v); store.set('turnoya:vibrate', v)
-    if (v) navigator.vibrate?.(200)
+    if (v && canVibrate) navigator.vibrate(200)
   }
+  async function activate() {
+    setPerm(await enableAlerts()); setArmed(true)
+  }
+  useWakeLock(!!ticket && (status === 'waiting' || status === 'serving'))
 
   // Mientras sea su turno, el celular sigue vibrando cada 3 s hasta que pulse «Listo»
   useEffect(() => {
@@ -324,13 +379,16 @@ function Customer({ code }) {
 
   async function take(e) {
     e.preventDefault()
+    unlockAudio()
+    if (canVibrate) navigator.vibrate(60)
+    const permP = canNotify && Notification.permission === 'default' ? Notification.requestPermission() : null
     setBusy(true)
+    if (permP) permP.then((p) => { setPerm(p); setArmed(true) })
     const { data, error } = await supabase.rpc('take_ticket', { p_code: code, p_name: name })
     setBusy(false)
     if (error) return alert(error.message)
     store.set(key, data); setTicket(data); setStatus('waiting')
     notified.current = false; almostNotified.current = false
-    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission()
   }
   async function leave() {
     if (!confirm('¿Seguro que quieres salir de la fila?')) return
@@ -384,12 +442,23 @@ function Customer({ code }) {
               <span className="slider" />
               <span>📳 Vibrar cuando me toque</span>
             </label>
-            {canVibrate && <button type="button" className="link" onClick={() => navigator.vibrate([300, 150, 300])}>Probar</button>}
+            <button type="button" className="link" onClick={() => { unlockAudio(); alertUser([300, 150, 300], [0, 0.25], 'Así te avisaremos 🔔', 'Prueba de TurnoYa') }}>Probar</button>
+          </div>
+          {(!armed || perm === 'default') && (
+            <button type="button" className="alt" onClick={activate}>🔔 Activar avisos (sonido, vibración y notificación)</button>
+          )}
+          <div className="alert-chips">
+            <span className={armed ? 'on' : ''}>🔊 Sonido</span>
+            <span className={canVibrate || perm === 'granted' ? 'on' : 'off'}>📳 Vibración</span>
+            <span className={perm === 'granted' ? 'on' : 'off'}>🔔 Notificación</span>
+            <span className={'wakeLock' in navigator ? 'on' : 'off'}>💡 Pantalla encendida</span>
           </div>
           <p className="muted small">
-            {canVibrate
-              ? 'Deja esta pantalla abierta: vibrará y sonará cuando te falten 2 y cuando sea tu turno.'
-              : 'Tu navegador no permite vibrar (iPhone): te avisaremos con sonido y notificación. Deja esta pantalla abierta.'}
+            {isIOS
+              ? 'En iPhone, Safari no permite que una web haga vibrar el teléfono. Te avisaremos con sonido y la pantalla se mantendrá encendida: deja TurnoYa abierto.'
+              : perm === 'denied'
+                ? 'Bloqueaste las notificaciones: actívalas en los ajustes del navegador para recibir el aviso con vibración aunque bloquees el celular.'
+                : 'Deja TurnoYa abierto: la pantalla se mantiene encendida y te avisamos cuando te falten 2 y cuando sea tu turno.'}
           </p>
           <button className="ghost" onClick={leave}>Salir de la fila</button>
         </div>
