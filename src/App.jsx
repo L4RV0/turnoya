@@ -1,122 +1,367 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import QRCode from 'qrcode'
+import { supabase } from './supabase'
 
-function App() {
-  const [count, setCount] = useState(0)
+/* ---------- utilidades ---------- */
+const store = {
+  get: (k) => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+  del: (k) => localStorage.removeItem(k),
+}
+const base = () => window.location.origin + window.location.pathname
+const joinUrl = (code) => `${base()}#/q/${code}`
+const fmtMin = (s) => {
+  const m = Math.max(1, Math.round(s / 60))
+  return m < 60 ? `~${m} min` : `~${Math.floor(m / 60)} h ${m % 60} min`
+}
+const pad = (n) => String(n).padStart(3, '0')
 
+function useRoute() {
+  const [hash, setHash] = useState(window.location.hash)
+  useEffect(() => {
+    const on = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const [, view, code] = hash.replace(/^#/, '').split('?')[0].split('/')
+  return { view: view || 'home', code: (code || '').toUpperCase() }
+}
+const go = (path) => { window.location.hash = path }
+
+/* Datos de una fila en tiempo real */
+function useQueue(code) {
+  const [queue, setQueue] = useState(null)
+  const [tickets, setTickets] = useState([])
+  const [error, setError] = useState(null)
+
+  const loadTickets = useCallback(async (qid) => {
+    const { data } = await supabase.from('tickets').select('*')
+      .eq('queue_id', qid).in('status', ['waiting', 'serving'])
+      .order('number').limit(500)
+    setTickets(data || [])
+  }, [])
+
+  useEffect(() => {
+    if (!code) return
+    let channel
+    let alive = true
+    ;(async () => {
+      const { data, error } = await supabase.from('queues').select('*').eq('code', code).maybeSingle()
+      if (!alive) return
+      if (error || !data) { setError('No encontramos esa fila. Revisa el código.'); return }
+      setQueue(data)
+      loadTickets(data.id)
+      channel = supabase.channel(`q-${data.id}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'queues', filter: `id=eq.${data.id}` },
+          (p) => p.new && setQueue((q) => ({ ...q, ...p.new })))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets', filter: `queue_id=eq.${data.id}` },
+          () => loadTickets(data.id))
+        .subscribe()
+    })()
+    return () => { alive = false; if (channel) supabase.removeChannel(channel) }
+  }, [code, loadTickets])
+
+  const waiting = tickets.filter((t) => t.status === 'waiting')
+  const serving = tickets.find((t) => t.status === 'serving')
+  return { queue, tickets, waiting, serving, error, reload: () => queue && loadTickets(queue.id) }
+}
+
+function QR({ value, size = 220 }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    QRCode.toDataURL(value, { width: size * 2, margin: 1, color: { dark: '#0b1f33', light: '#ffffff' } }).then(setSrc)
+  }, [value, size])
+  return src ? <img className="qr" src={src} width={size} height={size} alt={`Código QR para ${value}`} /> : null
+}
+
+function Logo({ small }) {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <a href="#/" className={`logo ${small ? 'small' : ''}`}>
+      <span className="logo-mark">T</span> Turno<b>Ya</b>
+    </a>
   )
 }
 
-export default App
+/* ---------- Inicio ---------- */
+function Home() {
+  const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const mine = store.get('turnoya:mine') || []
+
+  async function create(e) {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('create_queue', { p_name: name })
+    setBusy(false)
+    if (error) return setErr(error.message)
+    store.set(`turnoya:admin:${data.code}`, data.admin_key)
+    store.set('turnoya:mine', [{ code: data.code, name }, ...mine].slice(0, 10))
+    go(`/admin/${data.code}`)
+  }
+
+  return (
+    <main className="home">
+      <header className="top"><Logo /></header>
+      <section className="hero">
+        <p className="eyebrow">Fila virtual con QR · en tiempo real</p>
+        <h1>Haz fila <span className="hl">sin hacer fila.</span></h1>
+        <p className="lead">
+          Escanea el QR, toma tu turno desde el celular y mira en vivo cuántas personas tienes delante.
+          Te avisamos cuando te toca. Sin apps, sin registro, sin estar de pie.
+        </p>
+        <div className="steps">
+          <div><span>1</span><b>El negocio crea su fila</b><small>Clínica, banco, cevichería, Registro Civil…</small></div>
+          <div><span>2</span><b>Escaneas el QR</b><small>Tomas tu número en 2 segundos</small></div>
+          <div><span>3</span><b>Te avisa cuando te toca</b><small>Posición y tiempo estimado en vivo</small></div>
+        </div>
+      </section>
+
+      <section className="cards">
+        <form className="card" onSubmit={create}>
+          <h2>🏪 Tengo un negocio</h2>
+          <p>Crea tu fila y obtén un QR para tus clientes.</p>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Cevichería El Puerto" maxLength={60} required />
+          <button disabled={busy}>{busy ? 'Creando…' : 'Crear mi fila'}</button>
+          {err && <p className="err">{err}</p>}
+        </form>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); code.trim() && go(`/q/${code.trim().toUpperCase()}`) }}>
+          <h2>🙋 Quiero un turno</h2>
+          <p>Escanea el QR del local o escribe su código.</p>
+          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Código (ej: K7MPQ)" maxLength={8} className="mono" required />
+          <button className="alt">Entrar a la fila</button>
+        </form>
+      </section>
+
+      {mine.length > 0 && (
+        <section className="mine">
+          <h3>Mis filas</h3>
+          {mine.map((q) => <a key={q.code} href={`#/admin/${q.code}`}>{q.name} <code>{q.code}</code></a>)}
+        </section>
+      )}
+      <footer>Hecho en Manta 🇪🇨 con Supabase · Builder Day 2026</footer>
+    </main>
+  )
+}
+
+/* ---------- Cliente ---------- */
+function Customer({ code }) {
+  const { queue, waiting, serving, error } = useQueue(code)
+  const key = `turnoya:ticket:${code}`
+  const [ticket, setTicket] = useState(store.get(key))
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState(ticket ? 'waiting' : null)
+  const notified = useRef(false)
+
+  // Estado de mi turno
+  useEffect(() => {
+    if (!ticket || !queue) return
+    const inList = [...waiting, ...(serving ? [serving] : [])].find((t) => t.id === ticket.id)
+    if (inList) { setStatus(inList.status); return }
+    supabase.from('tickets').select('status').eq('id', ticket.id).maybeSingle()
+      .then(({ data }) => setStatus(data?.status || 'done'))
+  }, [ticket, queue, waiting, serving])
+
+  useEffect(() => {
+    if (status === 'serving' && !notified.current) {
+      notified.current = true
+      navigator.vibrate?.([300, 150, 300, 150, 600])
+      try {
+        const ctx = new AudioContext()
+        ;[0, 0.25, 0.5].forEach((t) => {
+          const o = ctx.createOscillator(); const g = ctx.createGain()
+          o.frequency.value = 880; o.connect(g); g.connect(ctx.destination)
+          g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2)
+          o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2)
+        })
+      } catch { /* sin audio */ }
+    }
+  }, [status])
+
+  async function take(e) {
+    e.preventDefault()
+    setBusy(true)
+    const { data, error } = await supabase.rpc('take_ticket', { p_code: code, p_name: name })
+    setBusy(false)
+    if (error) return alert(error.message)
+    store.set(key, data); setTicket(data); setStatus('waiting'); notified.current = false
+  }
+  async function leave() {
+    if (!confirm('¿Seguro que quieres salir de la fila?')) return
+    await supabase.rpc('leave_queue', { p_ticket: ticket.id })
+    store.del(key); setTicket(null); setStatus(null)
+  }
+  function again() { store.del(key); setTicket(null); setStatus(null) }
+
+  if (error) return <Shell><div className="card center"><h2>😕 {error}</h2><a className="btn" href="#/">Volver</a></div></Shell>
+  if (!queue) return <Shell><p className="muted center">Cargando fila…</p></Shell>
+
+  const ahead = ticket ? waiting.filter((t) => t.number < ticket.number).length : waiting.length
+  const eta = ahead * queue.avg_seconds
+
+  return (
+    <Shell>
+      <div className="queue-name">{queue.name}<code>{queue.code}</code></div>
+      {!ticket ? (
+        <form className="card center" onSubmit={take}>
+          <p className="muted">Ahora atendiendo</p>
+          <div className="now">{queue.current_number ? pad(queue.current_number) : '—'}</div>
+          <p><b>{waiting.length}</b> {waiting.length === 1 ? 'persona' : 'personas'} en espera · {fmtMin(waiting.length * queue.avg_seconds)}</p>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tu nombre (opcional)" maxLength={40} />
+          <button disabled={busy} className="big">{busy ? 'Tomando turno…' : '🎟️ Tomar mi turno'}</button>
+        </form>
+      ) : status === 'serving' ? (
+        <div className="card center your-turn">
+          <p className="eyebrow">¡Es tu turno!</p>
+          <div className="mine-num">{pad(ticket.number)}</div>
+          <p>Acércate al mostrador 🙌</p>
+          <button className="alt" onClick={again}>Listo</button>
+        </div>
+      ) : status === 'done' || status === 'skipped' ? (
+        <div className="card center">
+          <h2>{status === 'done' ? '✅ Ya fuiste atendido' : 'Tu turno fue cancelado'}</h2>
+          <button onClick={again}>Tomar otro turno</button>
+        </div>
+      ) : (
+        <div className="card center">
+          <p className="muted">Tu número</p>
+          <div className="mine-num">{pad(ticket.number)}</div>
+          <div className="stats">
+            <div><b>{ahead}</b><small>{ahead === 1 ? 'persona delante' : 'personas delante'}</small></div>
+            <div><b>{ahead === 0 ? '¡Ya casi!' : fmtMin(eta)}</b><small>espera estimada</small></div>
+            <div><b>{queue.current_number ? pad(queue.current_number) : '—'}</b><small>atendiendo</small></div>
+          </div>
+          <div className="progress"><span style={{ width: `${Math.max(6, 100 - ahead * 12)}%` }} /></div>
+          <p className="muted small">Deja esta pantalla abierta: vibrará y sonará cuando te toque.</p>
+          <button className="ghost" onClick={leave}>Salir de la fila</button>
+        </div>
+      )}
+    </Shell>
+  )
+}
+
+/* ---------- Negocio ---------- */
+function Admin({ code }) {
+  const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
+  const urlKey = params.get('k')
+  const [key] = useState(() => {
+    if (urlKey) store.set(`turnoya:admin:${code}`, urlKey)
+    return urlKey || store.get(`turnoya:admin:${code}`)
+  })
+  const { queue, waiting, serving, error } = useQueue(code)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  async function next() {
+    setBusy(true)
+    const { error } = await supabase.rpc('call_next', { p_code: code, p_key: key })
+    setBusy(false)
+    if (error) alert(error.message)
+  }
+  async function skip(id) {
+    await supabase.rpc('skip_ticket', { p_code: code, p_key: key, p_ticket: id })
+  }
+  function copyAdmin() {
+    navigator.clipboard.writeText(`${base()}#/admin/${code}?k=${key}`)
+    setCopied(true); setTimeout(() => setCopied(false), 1500)
+  }
+
+  if (error) return <Shell><div className="card center"><h2>😕 {error}</h2></div></Shell>
+  if (!queue) return <Shell><p className="muted center">Cargando…</p></Shell>
+  if (!key) return <Shell><div className="card center"><h2>🔒 Solo el dueño de la fila puede administrarla</h2><a className="btn" href={`#/q/${code}`}>Tomar un turno</a></div></Shell>
+
+  return (
+    <Shell wide>
+      <div className="queue-name">{queue.name}<code>{queue.code}</code></div>
+      <div className="admin">
+        <div className="card center">
+          <p className="muted">Atendiendo ahora</p>
+          <div className="now">{serving ? pad(serving.number) : '—'}</div>
+          {serving?.name && <p className="who">{serving.name}</p>}
+          <button className="big" onClick={next} disabled={busy || waiting.length === 0}>
+            {waiting.length === 0 ? 'Nadie en espera' : busy ? 'Llamando…' : `Llamar siguiente → ${pad(waiting[0].number)}`}
+          </button>
+          <p className="muted small">{waiting.length} en espera · atención promedio {fmtMin(queue.avg_seconds)}</p>
+          <div className="row">
+            <a className="btn alt" href={`#/tv/${code}`} target="_blank" rel="noreferrer">📺 Pantalla para TV</a>
+            <button className="ghost" onClick={copyAdmin}>{copied ? '¡Copiado!' : '🔑 Copiar link de admin'}</button>
+          </div>
+        </div>
+        <div className="card center">
+          <h3>Comparte este QR</h3>
+          <QR value={joinUrl(code)} />
+          <p className="mono">{code}</p>
+          <p className="muted small">{joinUrl(code)}</p>
+        </div>
+        <div className="card list">
+          <h3>En espera ({waiting.length})</h3>
+          {waiting.length === 0 && <p className="muted">Todavía nadie. ¡Comparte el QR!</p>}
+          {waiting.map((t, i) => (
+            <div key={t.id} className="item">
+              <b>{pad(t.number)}</b><span>{t.name || 'Sin nombre'}</span>
+              <small>{i === 0 ? 'siguiente' : fmtMin(i * queue.avg_seconds)}</small>
+              <button className="x" title="Quitar de la fila" onClick={() => skip(t.id)}>✕</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Shell>
+  )
+}
+
+/* ---------- Pantalla TV ---------- */
+function TV({ code }) {
+  const { queue, waiting, serving, error } = useQueue(code)
+  const [flash, setFlash] = useState(false)
+  const last = useRef(null)
+  useEffect(() => {
+    if (serving && last.current !== null && serving.number !== last.current) {
+      setFlash(true); setTimeout(() => setFlash(false), 2500)
+    }
+    last.current = serving?.number ?? null
+  }, [serving])
+
+  if (error) return <div className="tv"><h1>{error}</h1></div>
+  if (!queue) return <div className="tv" />
+  return (
+    <div className={`tv ${flash ? 'flash' : ''}`}>
+      <div className="tv-main">
+        <p className="tv-name">{queue.name}</p>
+        <p className="muted">Turno</p>
+        <div className="tv-num">{serving ? pad(serving.number) : '—'}</div>
+        {serving?.name && <p className="tv-who">{serving.name}</p>}
+        <div className="tv-next">
+          <span>Siguientes:</span>
+          {waiting.slice(0, 4).map((t) => <b key={t.id}>{pad(t.number)}</b>)}
+          {waiting.length === 0 && <i>nadie en espera</i>}
+        </div>
+      </div>
+      <div className="tv-side">
+        <p>¡Toma tu turno!</p>
+        <QR value={joinUrl(code)} size={260} />
+        <p className="mono">{code}</p>
+        <p className="muted">{waiting.length} en espera</p>
+        <Logo small />
+      </div>
+    </div>
+  )
+}
+
+function Shell({ children, wide }) {
+  return (
+    <main className={`shell ${wide ? 'wide' : ''}`}>
+      <header className="top"><Logo /></header>
+      {children}
+    </main>
+  )
+}
+
+export default function App() {
+  const { view, code } = useRoute()
+  if (view === 'q' && code) return <Customer key={code} code={code} />
+  if (view === 'admin' && code) return <Admin key={code} code={code} />
+  if (view === 'tv' && code) return <TV key={code} code={code} />
+  return <Home />
+}
