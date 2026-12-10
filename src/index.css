@@ -55,7 +55,7 @@ code, .mono { font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace; 
 .eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--sea); box-shadow: 0 0 0 4px rgba(45, 212, 191, .2); animation: live 1.6s ease-in-out infinite; }
 @keyframes live { 50% { box-shadow: 0 0 0 7px rgba(45, 212, 191, 0); } }
 h1 { font-size: clamp(46px, 7.4vw, 86px); line-height: .98; margin: 0 0 22px; letter-spacing: -.045em; font-weight: 800; }
-.hl { background: linear-gradient(100deg, var(--sea) 10%, #7dd3fc 55%, var(--sun) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hl { color: var(--sea); }
 .lead { font-size: 19px; line-height: 1.6; color: var(--ink-2); max-width: 600px; margin: 0 0 32px; }
 .btn.cta { width: auto; padding: 17px 28px; font-size: 17px; border-radius: 99px; }
 
@@ -107,7 +107,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 14px; text-align: cen
 .queue-name { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 12px; justify-content: center; margin: 4px 0 20px; text-align: center; letter-spacing: -.02em; }
 .queue-name code { font-size: 13px; background: rgba(45, 212, 191, .12); color: var(--sea); padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(45, 212, 191, .25); }
 .now { font-size: 96px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.mine-num { font-size: 132px; font-weight: 800; line-height: .95; letter-spacing: -.05em; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, #fff 20%, var(--sea)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mine-num { font-size: 132px; font-weight: 800; line-height: .95; letter-spacing: -.05em; font-variant-numeric: tabular-nums; color: var(--sea); }
 .who { font-size: 20px; font-weight: 600; color: var(--ink) !important; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 6px; }
 .stats div { background: rgba(6, 19, 31, .55); border: 1px solid var(--line); border-radius: 14px; padding: 14px 6px; display: grid; gap: 3px; }
@@ -165,7 +165,7 @@ footer { margin-top: 56px; color: var(--muted); font-size: 14px; text-align: cen
 .phone-place { margin: 0; font-weight: 700; font-size: 15px; }
 .phone-label { margin: 0; color: var(--muted); }
 .phone-screen.turn .phone-label { color: #fff; font-size: 22px; font-weight: 800; }
-.phone-num { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -.05em; background: linear-gradient(180deg, #fff 20%, var(--sea)); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+.phone-num { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -.05em; color: var(--sea); font-variant-numeric: tabular-nums; }
 .phone-screen.turn .phone-num { background: none; color: #fff; -webkit-text-fill-color: #fff; }
 .phone-sub { margin: 0; }
 .phone-banner { margin: 0; background: var(--sun); color: #2a1d00; font-weight: 750; padding: 7px 12px; border-radius: 10px; font-size: 14px; }
