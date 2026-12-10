@@ -265,7 +265,7 @@ function Home() {
 
   return (
     <main className="home">
-      <header className="top"><Logo /></header>
+      <TopBar />
       <section className="hero">
         <div className="hero-grid">
           <div className="hero-copy">
@@ -290,7 +290,7 @@ function Home() {
         {session === undefined ? <div className="card" /> : !session ? <AuthForm /> : (
           <form className="card" onSubmit={create}>
             <h2>🏪 Tu negocio</h2>
-            <p className="muted small">Sesión: {session.user.email} · <button type="button" className="link inline" onClick={() => supabase.auth.signOut()}>Salir</button></p>
+            <p className="muted small">Sesión: {session.user.email} · <a href="#/filas">Ver mis filas</a></p>
             <p>Crea una fila y obtén un QR para tus clientes.</p>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Cevichería El Puerto" maxLength={60} required />
             <button disabled={busy}>{busy ? 'Creando…' : 'Crear mi fila'}</button>
@@ -655,10 +655,103 @@ function TV({ code }) {
   )
 }
 
+/* Barra superior: Mis filas + cerrar sesión */
+function TopBar() {
+  const session = useSession()
+  const [open, setOpen] = useState(false)
+  async function logout() {
+    await supabase.auth.signOut()
+    Object.keys(localStorage).filter((k) => k.startsWith('turnoya:admin:')).forEach((k) => localStorage.removeItem(k))
+    setOpen(false); go('/')
+  }
+  return (
+    <header className="top">
+      <Logo />
+      {session ? (
+        <nav className="nav">
+          <a className="nav-link" href="#/filas">📋 Mis filas</a>
+          <div className="user">
+            <button type="button" className="avatar" onClick={() => setOpen(!open)} aria-expanded={open} title={session.user.email}>
+              {session.user.email[0].toUpperCase()}
+            </button>
+            {open && (
+              <div className="menu" role="menu">
+                <p className="muted small">{session.user.email}</p>
+                <a href="#/filas" onClick={() => setOpen(false)}>📋 Mis filas</a>
+                <a href="#empezar" onClick={() => { setOpen(false); go('/'); setTimeout(() => document.getElementById('empezar')?.scrollIntoView({ behavior: 'smooth' }), 100) }}>➕ Crear fila</a>
+                <button type="button" className="logout" onClick={logout}>🚪 Cerrar sesión</button>
+              </div>
+            )}
+          </div>
+        </nav>
+      ) : session === null ? (
+        <nav className="nav"><a className="nav-link" href="#empezar" onClick={(e) => { e.preventDefault(); go('/'); setTimeout(() => document.getElementById('empezar')?.scrollIntoView({ behavior: 'smooth' }), 100) }}>Soy negocio · Entrar</a></nav>
+      ) : null}
+    </header>
+  )
+}
+
+/* ---------- Mis filas ---------- */
+function MyQueues() {
+  const session = useSession()
+  const [list, setList] = useState(null)
+  const [copied, setCopied] = useState('')
+  useEffect(() => {
+    if (!session) return
+    const load = () => supabase.rpc('my_queues').then(({ data }) => setList(data || []))
+    load()
+    const ch = supabase.channel('mis-filas')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, load)
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [session])
+
+  if (session === undefined) return <Shell wide><p className="muted center">Cargando…</p></Shell>
+  if (!session) return (
+    <Shell><div className="card center"><h2>🔒 Inicia sesión para ver tus filas</h2><a className="btn" href="#/">Ir al inicio</a></div></Shell>
+  )
+  const total = (list || []).reduce((a, q) => ({ w: a.w + Number(q.waiting), s: a.s + Number(q.served) }), { w: 0, s: 0 })
+  return (
+    <Shell wide>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Mis filas</h1>
+          <p className="muted">{session.user.email} · {list?.length ?? 0} {list?.length === 1 ? 'fila' : 'filas'} · {total.w} en espera · {total.s} atendidos</p>
+        </div>
+        <a className="btn cta-sm" href="#empezar" onClick={(e) => { e.preventDefault(); go('/'); setTimeout(() => document.getElementById('empezar')?.scrollIntoView({ behavior: 'smooth' }), 100) }}>➕ Nueva fila</a>
+      </div>
+      {list === null ? <p className="muted">Cargando…</p> : list.length === 0 ? (
+        <div className="card center"><h2>Todavía no tienes filas</h2><p>Crea la primera en segundos.</p><a className="btn" href="#/">Crear mi fila</a></div>
+      ) : (
+        <div className="queue-grid">
+          {list.map((q) => (
+            <div key={q.code} className="card qcard">
+              <div className="qcard-head"><h3>{q.name}</h3><code>{q.code}</code></div>
+              <div className="qcard-stats">
+                <div><b>{q.current_number ? pad(q.current_number) : '—'}</b><small>atendiendo</small></div>
+                <div><b>{q.waiting}</b><small>en espera</small></div>
+                <div><b>{q.served}</b><small>atendidos</small></div>
+              </div>
+              <div className="row">
+                <a className="btn" href={`#/admin/${q.code}`}>Administrar</a>
+                <a className="btn alt" href={`#/tv/${q.code}`} target="_blank" rel="noreferrer">📺 TV</a>
+              </div>
+              <button type="button" className="ghost" onClick={() => { navigator.clipboard.writeText(joinUrl(q.code)); setCopied(q.code); setTimeout(() => setCopied(''), 1500) }}>
+                {copied === q.code ? '¡Link copiado!' : '🔗 Copiar link para clientes'}
+              </button>
+              <small className="muted">Creada el {new Date(q.created_at).toLocaleDateString('es-EC', { day: 'numeric', month: 'short' })}</small>
+            </div>
+          ))}
+        </div>
+      )}
+    </Shell>
+  )
+}
+
 function Shell({ children, wide }) {
   return (
     <main className={`shell ${wide ? 'wide' : ''}`}>
-      <header className="top"><Logo /></header>
+      <TopBar />
       {children}
     </main>
   )
@@ -696,5 +789,6 @@ export default function App() {
   if (view === 'q' && code) return <Customer key={code} code={code} />
   if (view === 'admin' && code) return <Admin key={code} code={code} />
   if (view === 'tv' && code) return <TV key={code} code={code} />
+  if (view === 'filas') return <MyQueues />
   return <Home />
 }
